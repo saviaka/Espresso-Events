@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>World Map with Manual City Pins using D3.js</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://d3js.org/topojson.v3.min.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400&family=Oswald:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --city-name-margin-top: 0px;
+        --city-name-margin-left: 20px;
+        --city-line-margin-top: 15px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        overflow: hidden;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        background: #fcebde;
+      }
+      #map-container {
+        width: 1860px;
+        height: 920px;
+        border-radius: 25px;
+        overflow: hidden;
+        background: #d0e8f4;
+        transition: width 0.3s ease, transform 0.3s ease;
+        position: relative;
+        z-index: 1;
+      }
+      #map-container.shrunk {
+        width: 1280px;
+        transform: translateX(-290px);
+      }
+      #map {
+        width: 100%;
+        height: 100%;
+      }
+      #info-container {
+        width: 540px;
+        height: 920px;
+        background: #f0e89d;
+        position: absolute;
+        right: 30px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        transition: right 0.3s ease;
+        border-radius: 25px;
+        padding: 0 20px;
+        z-index: 2;
+      }
+      #info-container.visible {
+        display: block;
+      }
+      #info-content {
+        text-align: center;
+        width: 100%;
+      }
+      .city-info {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .info-block {
+        width: 100%;
+        margin-bottom: 10px;
+      }
+      .image-block {
+        margin-top: 0;
+        margin-bottom: 10px;
+      }
+      .city-image {
+        width: 500px;
+        max-width: 100%;
+        height: auto;
+        object-fit: cover;
+        border-radius: 15px;
+      }
+      .name-block {
+        margin-top: var(--city-name-margin-top);
+        margin-left: var(--city-name-margin-left);
+      }
+      .city-name {
+        font-size: 24px;
+        color: #605812;
+        font-family: "Oswald", sans-serif;
+        letter-spacing: -1%;
+        text-align: left;
+        text-transform: uppercase;
+      }
+      .line-block {
+        margin-top: var(--city-line-margin-top);
+      }
+      .city-line {
+        width: 100%;
+        height: 1px;
+        background-color: #605812;
+      }
+      .title-block {
+        margin-top: 10px;
+        margin-left: 20px;
+      }
+      .event-title {
+        font-size: 30px;
+        color: #605812;
+        font-family: "Inter", sans-serif;
+        text-align: left;
+      }
+      .date-block {
+        margin-top: 10px;
+        margin-left: 20px;
+        display: flex;
+        align-items: center;
+      }
+      .calendar-icon {
+        width: 40px;
+        height: auto;
+        margin-top: 10px;
+      }
+      .event-date {
+        font-size: 16px;
+        color: #605812;
+        font-family: "Inter", sans-serif;
+        margin-left: 10px;
+        margin-top: 10px;
+        display: inline-block;
+        vertical-align: middle;
+      }
+      .description-block {
+        margin-top: 10px;
+        margin-left: 20px;
+      }
+      .event-description {
+        font-size: 16px;
+        color: #605812;
+        font-family: "Inter", sans-serif;
+        text-align: left;
+        white-space: pre-wrap;
+      }
+      .button-block {
+        margin-top: 40px;
+        margin-left: 20px;
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: center;
+        gap: 33px;
+      }
+      .event-button {
+        font-size: 18px;
+        color: #f0e89d;
+        background-color: #605812;
+        border: none;
+        padding: 10px 21px;
+        border-radius: 50px;
+        cursor: pointer;
+        font-family: "Inter", sans-serif;
+        text-decoration: none;
+        display: inline-block;
+      }
+      .event-button:hover {
+        background-color: #4a4410;
+      }
+      .close-button {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        width: 24px;
+        height: 24px;
+        cursor: pointer;
+        z-index: 3;
+      }
+      .close-button path {
+        fill: none;
+        stroke: #333;
+        stroke-width: 2;
+      }
+      .country {
+        fill: #de9e67;
+        stroke: #ffffff;
+        stroke-width: 0.1;
+      }
+      .country:hover {
+        fill: #b67237;
+      }
+      .city-pin {
+        fill: #1eb6f8;
+        stroke: #000;
+        stroke-width: 0.2;
+        cursor: pointer;
+      }
+      .city-pin.past {
+        fill: #acaae9;
+      }
+      .echo-ring {
+        fill: none;
+        stroke: #0c81b4;
+        stroke-width: 1;
+        opacity: 0.7;
+      }
+      .echo-ring.past {
+        stroke: #8a87d1;
+      }
+      .tooltip {
+        position: absolute;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        padding: 5px 10px;
+        border-radius: 3px;
+        pointer-events: none;
+        font-size: 12px;
+        font-family: "Inter", sans-serif;
+        letter-spacing: -1%;
+        font-weight: 400;
+      }
+      #logo {
+        position: absolute;
+        top: -30px;
+        left: 10px;
+        max-width: 300px;
+        height: auto;
+        opacity: 1;
+        transition: opacity 0.3s ease;
+        object-fit: contain;
+      }
+      #logo:hover {
+        opacity: 0.6;
+      }
+      #notch-rectangle {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) translateY(-480px);
+        width: 400px;
+        height: 100px;
+        background: #fcebde;
+        border-radius: 20px;
+        z-index: 2;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+      #toggle-button {
+        display: flex;
+        width: 380px;
+        height: 40px;
+        border: 1px solid #270903;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #451f17;
+        transition: background 0.3s ease;
+        margin-top: 50px;
+      }
+      #toggle-button .tab {
+        flex: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        color: white;
+        font-family: "Inter", sans-serif;
+        font-weight: 400;
+        cursor: pointer;
+        transition: background 0.3s ease;
+      }
+      #toggle-button .tab.active {
+        background: #451f17;
+      }
+      #toggle-button .tab.inactive {
+        background: #d0e8f4;
+        color: #333;
+      }
+      #toggle-button .tab:hover {
+        opacity: 0.8;
+      }
+      .city-label {
+        font-family: "Inter", sans-serif;
+        fill: #451f17;
+        text-anchor: middle;
+        pointer-events: none;
+        transition: font-size 0.3s ease;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map-container">
+      <svg id="map"></svg>
+      <img
+        id="logo"
+        src="https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/espresso%20events.png"
+        alt="Espresso Logo"
+        onerror="console.error('Помилка завантаження логотипу:', this.src)"
+      />
+    </div>
+    <div id="info-container">
+      <div id="info-content" class="city-info"></div>
+      <svg class="close-button" viewBox="0 0 24 24">
+        <path d="M6 6 L18 18 M6 18 L18 6" />
+      </svg>
+    </div>
+    <div class="tooltip" style="display: none"></div>
+    <div id="notch-rectangle">
+      <div id="toggle-button">
+        <div class="tab active" data-tab="upcoming">Upcoming</div>
+        <div class="tab inactive" data-tab="past">Past</div>
+      </div>
+    </div>
+
+    <script>
+      const svg = d3.select("#map");
+      let width = 1860;
+      const height = 920;
+      svg.attr("width", width).attr("height", height);
+
+      const projection = d3
+        .geoMercator()
+        .scale(170)
+        .translate([width / 2, height / 1.5]);
+
+      const path = d3.geoPath().projection(projection);
+
+      const g = svg.append("g");
+      const countryGroup = g.append("g").attr("class", "country-group");
+      const cityGroup = g.append("g").attr("class", "city-group");
+
+      const upcomingCities = [
+        {
+          name: "Seoul",
+          country: "South Korea",
+          coordinates: [126.9751, 37.5665],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Seol_lines2.png",
+          description: `Espresso Systems invites you to come enjoy an Espresso martini while discovering what we’re brewing in the Ethereum L2 space.
+
+Join us for a laid back happy hour to:
+- Chat with our co-founders
+- Hear the latest on Espresso’s vision
+- Enjoy drinks (on us!)`,
+        },
+        {
+          name: "Buenos Aires",
+          country: "Argentina",
+          coordinates: [-58.3816, -34.6037],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Buenos_lines2.png",
+          description: `Espresso Systems invites you to come enjoy an Espresso martini while discovering what we’re brewing in the Ethereum L2 space.
+
+Join us for a laid back happy hour to:
+- Chat with our co-founders
+- Hear the latest on Espresso’s vision
+- Enjoy drinks (on us!)`,
+        },
+      ];
+
+      const pastCities = [
+        {
+          name: "Denver",
+          country: "USA",
+          coordinates: [-104.9903, 39.7392],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Denver_lines.png",
+          description: `Join Espresso as we brew a new event in Denver - Composability Day! We’ll have some incredible speakers, white-boarding sessions, and networking, all in the name of Making Ethereum Composable Again.`,
+          title: "Composability Day ETHDenver",
+          calendar:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar3.png",
+        },
+        {
+          name: "San Francisco",
+          country: "USA",
+          coordinates: [-122.4194, 37.7749],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/SanFrancisco_lines.png",
+          description: `We're gathering all the crypto folks in SF for an evening filled with great conversations, new connections, and plenty of crypto chatter. See you there!`,
+          title: "ETHGlobal SF Happy Hour SBC Editon",
+          calendar:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar5.png",
+        },
+        {
+          name: "New York",
+          country: "USA",
+          coordinates: [-74.006, 40.7128],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/NewYork_lines1.png",
+          description: `Espresso Systems invites you to come enjoy an Espresso martini while discovering what we’re brewing in the Ethereum L2 space.
+
+Join us for a laid back happy hour to:
+- Chat with our co-founders
+- Hear the latest on Espresso’s vision
+- Enjoy drinks (on us!)`,
+          title: "Espresso Event",
+          calendar:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar3.png",
+        },
+        {
+          name: "Cannes",
+          country: "France",
+          coordinates: [7.0127, 43.5528],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Cannes_lines2.png",
+          description: `Espresso Systems invites you to come enjoy an Espresso martini while discovering what we’re brewing in the Ethereum L2 space.
+
+Join us for a laid back happy hour to:
+- Chat with our co-founders
+- Hear the latest on Espresso’s vision
+- Enjoy drinks (on us!)`,
+          title: "Espresso Event",
+          calendar:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar3.png",
+        },
+        {
+          name: "Bangkok",
+          country: "Thailand",
+          coordinates: [100.5018, 13.7563],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Bangkok_lines1.png",
+          description: `Espresso Systems invites you to come enjoy an Espresso martini while discovering what we’re brewing in the Ethereum L2 space.
+
+Join us for a laid back happy hour to:
+- Chat with our co-founders
+- Hear the latest on Espresso’s vision
+- Enjoy drinks (on us!)`,
+          title: "Espresso Event",
+          calendar:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar3.png",
+        },
+        {
+          name: "Brussels",
+          country: "Belgium",
+          coordinates: [4.3517, 50.8503],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Brusel_lines.png",
+          description: `Join us for a packed, productive day of Sequencing & CAKE discussions! This event will have parallel talks and workshops, with a lunch break in the middle and happy hour at the end.`,
+          title: "Sequencing x CAKE day - ETHCC Brussels",
+          calendar:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar4.png",
+        },
+        {
+          name: "Berlin",
+          country: "Germany",
+          coordinates: [13.405, 52.52],
+          image:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Berlin_lines.png",
+          description: `Espresso Systems invites you to come enjoy an Espresso martini while discovering what we’re brewing in the Ethereum L2 space.
+
+Join us for a laid back happy hour to:
+- Chat with our co-founders
+- Hear the latest on Espresso’s vision
+- Enjoy drinks (on us!)`,
+          title: "Espresso Event",
+          calendar:
+            "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar3.png",
+        },
+      ];
+
+      let cities = upcomingCities;
+
+      function getPinRadius(k) {
+        const minRadius = 1;
+        const maxRadius = 9;
+        const t = Math.log(k) / Math.log(8);
+        return maxRadius - (maxRadius - minRadius) * t;
+      }
+
+      function updatePinSizes(k = 1) {
+        const r = getPinRadius(k);
+        cityGroup.selectAll(".city-pin").attr("r", r);
+        cityGroup
+          .selectAll(".echo-ring > animate[attributeName='r']")
+          .attr("from", r)
+          .attr("to", r + 7);
+        cityGroup.selectAll(".echo-ring").attr("r", r);
+        const fontSize = Math.max(4, 13 * (1 - (k - 1) / 7));
+        cityGroup.selectAll(".city-label").attr("font-size", `${fontSize}px`);
+        const offset = r * 1.5 + 5;
+        cityGroup
+          .selectAll(".city-label")
+          .attr("y", (d) => projection(d.coordinates)[1] + offset);
+      }
+
+      function updateCities() {
+        cityGroup.selectAll(".city-pin, .echo-ring, .city-label").remove();
+        const pins = cityGroup
+          .selectAll(".city-pin")
+          .data(cities)
+          .enter()
+          .append("circle")
+          .attr(
+            "class",
+            (d) => `city-pin ${cities === pastCities ? "past" : ""}`
+          )
+          .attr("cx", (d) => projection(d.coordinates)[0])
+          .attr("cy", (d) => projection(d.coordinates)[1])
+          .attr("r", 9)
+          .on("mouseover", function (event, d) {
+            d3.select(".tooltip")
+              .style("display", "block")
+              .html(`${d.name} (${d.country})`)
+              .style("left", event.pageX + 10 + "px")
+              .style("top", event.pageY - 20 + "px");
+          })
+          .on("mouseout", () => d3.select(".tooltip").style("display", "none"))
+          .on("click", function (event, d) {
+            d3.select("#map-container").classed("shrunk", true);
+            d3.select("#info-container").classed("visible", true);
+            width = 1280;
+            svg.attr("width", width);
+            projection.translate([width / 2, height / 1.5]);
+            countryGroup.selectAll(".country").attr("d", path);
+            cityGroup
+              .selectAll(".city-pin, .echo-ring, .city-label")
+              .attr("cx", (d) => projection(d.coordinates)[0])
+              .attr("cy", (d) => projection(d.coordinates)[1]);
+            cityGroup
+              .selectAll(".city-label")
+              .attr("x", (d) => projection(d.coordinates)[0])
+              .attr("y", (d) => projection(d.coordinates)[1] + 14);
+            updatePinSizes(d3.zoomTransform(svg.node()).k);
+
+            const infoContent = d3.select("#info-content");
+            if (d.name === "Seoul") {
+              infoContent.html(`
+                <div class="info-block image-block">
+                  <img src="${d.image || ""}" alt="${
+                d.name
+              }" class="city-image">
+                </div>
+                <div class="info-block name-block">
+                  <div class="city-name">${d.name}</div>
+                </div>
+                <div class="info-block line-block">
+                  <div class="city-line"></div>
+                </div>
+                <div class="info-block title-block">
+                  <div class="event-title">Brewing the Base Layer | Espresso Happy Hour</div>
+                </div>
+                <div class="info-block date-block">
+                  <img src="https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/Calendar%20Seoul.png" alt="Calendar" class="calendar-icon">
+                  <div class="event-date">Saturday, September 20 3:30 PM - 5:30 PM GMT+9</div>
+                </div>
+                <div class="info-block description-block">
+                  <div class="event-description">${d.description || ""}</div>
+                </div>
+                <div class="info-block button-block">
+                  <a href="https://luma.com/e0u6mnoc" class="event-button" target="_blank">Request to Join</a>
+                  <a href="#" class="event-button">Add to Calendar</a>
+                </div>
+              `);
+            } else if (d.name === "Buenos Aires") {
+              infoContent.html(`
+                <div class="info-block image-block">
+                  <img src="${d.image || ""}" alt="${
+                d.name
+              }" class="city-image">
+                </div>
+                <div class="info-block name-block">
+                  <div class="city-name">${d.name}</div>
+                </div>
+                <div class="info-block line-block">
+                  <div class="city-line"></div>
+                </div>
+                <div class="info-block title-block">
+                  <div class="event-title">Swing by Espresso Brews</div>
+                </div>
+                <div class="info-block date-block">
+                  <img src="https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar2.png" alt="Calendar" class="calendar-icon">
+                  <div class="event-date">Sooooooooon</div>
+                </div>
+                <div class="info-block description-block">
+                  <div class="event-description">${d.description || ""}</div>
+                </div>
+                <div class="info-block button-block">
+                  <a href="https://luma.com/e0u6mnoc" class="event-button" target="_blank">Request to Join</a>
+                  <a href="#" class="event-button">Add to Calendar</a>
+                </div>
+              `);
+            } else if (cities === pastCities) {
+              infoContent.html(`
+                <div class="info-block image-block">
+                  <img src="${d.image || ""}" alt="${
+                d.name
+              }" class="city-image">
+                </div>
+                <div class="info-block name-block">
+                  <div class="city-name">${d.name}</div>
+                </div>
+                <div class="info-block line-block">
+                  <div class="city-line"></div>
+                </div>
+                <div class="info-block title-block">
+                  <div class="event-title">${d.title || "Espresso Event"}</div>
+                </div>
+                <div class="info-block date-block">
+                  <img src="${
+                    d.calendar ||
+                    "https://raw.githubusercontent.com/saviaka/logo-Espresso/refs/heads/main/calandar3.png"
+                  }" alt="Calendar" class="calendar-icon">
+                  <div class="event-date">Past Event</div>
+                </div>
+                <div class="info-block description-block">
+                  <div class="event-description">${d.description || ""}</div>
+                </div>
+                <div class="info-block button-block" style="margin-top: 90px;">
+                  <a href="#" class="event-button" style="font-size: 22px; padding: 12px 25px;">View Recap</a>
+                </div>
+              `);
+            } else {
+              infoContent.html(`
+                <div class="info-block image-block">
+                  <img src="${d.image || ""}" alt="${
+                d.name
+              }" class="city-image">
+                </div>
+                <div class="info-block name-block">
+                  <div class="city-name">${d.name}</div>
+                </div>
+                <div class="info-block line-block">
+                  <div class="city-line"></div>
+                </div>
+              `);
+            }
+          });
+
+        const rings = cityGroup
+          .selectAll(".echo-ring")
+          .data(cities)
+          .enter()
+          .append("circle")
+          .attr(
+            "class",
+            (d) => `echo-ring ${cities === pastCities ? "past" : ""}`
+          )
+          .attr("cx", (d) => projection(d.coordinates)[0])
+          .attr("cy", (d) => projection(d.coordinates)[1])
+          .attr("r", 3)
+          .append("animate")
+          .attr("attributeName", "r")
+          .attr("from", 3)
+          .attr("to", 10)
+          .attr("dur", "1.5s")
+          .attr("repeatCount", "indefinite")
+          .attr("begin", "0s")
+          .append("animate")
+          .attr("attributeName", "opacity")
+          .attr("from", 0.7)
+          .attr("to", 0)
+          .attr("dur", "1.5s")
+          .attr("repeatCount", "indefinite")
+          .attr("begin", "0s");
+
+        cityGroup
+          .selectAll(".city-label")
+          .data(cities)
+          .enter()
+          .append("text")
+          .attr("class", "city-label")
+          .attr("x", (d) => projection(d.coordinates)[0])
+          .attr("y", (d) => projection(d.coordinates)[1] + 14)
+          .text((d) => d.name)
+          .attr("font-size", "12px")
+          .attr("fill", "#451f17");
+
+        updatePinSizes(1);
+      }
+
+      d3.json("https://unpkg.com/world-atlas@2/countries-50m.json")
+        .then((world) => {
+          countryGroup
+            .selectAll(".country")
+            .data(topojson.feature(world, world.objects.countries).features)
+            .enter()
+            .append("path")
+            .attr("class", "country")
+            .attr("d", path)
+            .on("mouseover", function (event, d) {
+              d3.select(".tooltip")
+                .style("display", "block")
+                .html(d.properties.name)
+                .style("left", event.pageX + 10 + "px")
+                .style("top", event.pageY - 20 + "px");
+            })
+            .on("mouseout", () =>
+              d3.select(".tooltip").style("display", "none")
+            );
+          updateCities();
+        })
+        .catch((error) => {
+          console.error("Помилка завантаження даних країн:", error);
+          g.append("text")
+            .attr("x", width / 2)
+            .attr("y", height / 2)
+            .attr("text-anchor", "middle")
+            .attr("fill", "#333")
+            .text("Не вдалося завантажити карту країн. Показуємо лише міста.");
+          updateCities();
+        });
+
+      svg.call(
+        d3
+          .zoom()
+          .extent([
+            [0, 0],
+            [width, height],
+          ])
+          .scaleExtent([1, 8])
+          .translateExtent([
+            [-width / 4, -height / 4],
+            [width * 1.25, height * 1.25],
+          ])
+          .on("zoom", (event) => {
+            g.attr("transform", event.transform);
+            updatePinSizes(event.transform.k);
+          })
+      );
+
+      d3.select(".close-button").on("click", () => {
+        d3.select("#map-container").classed("shrunk", false);
+        d3.select("#info-container").classed("visible", false);
+        width = 1860;
+        svg.attr("width", width);
+        projection.translate([width / 2, height / 1.5]);
+        countryGroup.selectAll(".country").attr("d", path);
+        cityGroup
+          .selectAll(".city-pin, .echo-ring, .city-label")
+          .attr("cx", (d) => projection(d.coordinates)[0])
+          .attr("cy", (d) => projection(d.coordinates)[1]);
+        cityGroup
+          .selectAll(".city-label")
+          .attr("x", (d) => projection(d.coordinates)[0])
+          .attr("y", (d) => projection(d.coordinates)[1] + 14);
+        updatePinSizes(d3.zoomTransform(svg.node()).k);
+      });
+
+      d3.select("#logo").on(
+        "click",
+        () => (window.location.href = "https://www.espressosys.com/")
+      );
+
+      d3.selectAll("#toggle-button .tab").on("click", function () {
+        const tab = d3.select(this);
+        const isUpcoming = tab.attr("data-tab") === "upcoming";
+        d3.selectAll("#toggle-button .tab")
+          .classed("active", false)
+          .classed("inactive", true);
+        tab.classed("active", true).classed("inactive", false);
+        cities = isUpcoming ? upcomingCities : pastCities;
+        updateCities();
+        d3.select("#toggle-button").style(
+          "background",
+          isUpcoming ? "#451f17" : "#d0e8f4"
+        );
+      });
+
+      window.addEventListener("resize", () => {
+        const newWidth = d3.select("#map-container").classed("shrunk")
+          ? 1280
+          : 1860;
+        const newHeight = 920;
+        svg.attr("width", newWidth).attr("height", newHeight);
+        projection.translate([newWidth / 2, newHeight / 1.5]);
+        countryGroup.selectAll(".country").attr("d", path);
+        cityGroup
+          .selectAll(".city-pin, .echo-ring, .city-label")
+          .attr("cx", (d) => projection(d.coordinates)[0])
+          .attr("cy", (d) => projection(d.coordinates)[1]);
+        cityGroup
+          .selectAll(".city-label")
+          .attr("x", (d) => projection(d.coordinates)[0])
+          .attr("y", (d) => projection(d.coordinates)[1] + 14);
+        updatePinSizes(d3.zoomTransform(svg.node()).k);
+      });
+    </script>
+  </body>
+</html>
